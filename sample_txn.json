@@ -1,0 +1,11 @@
+{
+  "transaction_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "amount": 2500.00,
+  "merchant": "Suspicious Electronics Store",
+  "mcc": 5732,
+  "latitude": -6.2088,
+  "longitude": 106.8456,
+  "device_id": "device-test-001",
+  "card_id": "card-test-001",
+  "timestamp": "2026-05-17T01:30:00Z"
+}

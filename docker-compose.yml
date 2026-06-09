@@ -1,0 +1,148 @@
+# ─────────────────────────────────────────────────────────────
+#  SentryPay-Nexus — Docker Compose (Hardened)
+#
+#  Secrets are injected via .env file at repo root.
+#  Copy .env.example → .env and fill in real values first.
+#
+#  For production / Docker Swarm: mount secrets as files and
+#  set *_FILE env vars (see gateway-service/.env.example).
+# ─────────────────────────────────────────────────────────────
+
+services:
+  gateway-service:
+    build:
+      context: ./gateway-service
+      dockerfile: Dockerfile
+    container_name: sentrypay-gateway
+    restart: unless-stopped
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-sentrypay}
+      - POSTGRES_USER=${POSTGRES_USER:-sentrypay}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      - MONGO_URI=mongodb://${MONGO_ROOT_USER:-sentrypay}:${MONGO_ROOT_PASS:?Set MONGO_ROOT_PASS in .env}@mongo:27017/sentrypay_forensics?authSource=admin
+      - MQTT_BROKER_URL=mqtt://broker.hivemq.com:1883
+      - MQTT_TOPIC=sentrypay/transactions
+      - INTELLIGENCE_API_URL=http://intelligence-service:8000
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
+      - FRONTEND_ORIGIN=http://localhost:5173
+      - DEMO_USERNAME=analyst
+      - DEMO_PASSWORD_HASH=${DEMO_PASSWORD_HASH:?Set DEMO_PASSWORD_HASH in .env}
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then(r=>{if(!r.ok)throw r.status}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      intelligence-service:
+        condition: service_healthy
+    networks:
+      - sentrypay-net
+
+  intelligence-service:
+    build:
+      context: ./intelligence-service
+      dockerfile: Dockerfile
+    container_name: sentrypay-intelligence
+    restart: unless-stopped
+    environment:
+      - APP_ENV=production
+      - MODEL_PATH=/models/xgboost_fraud_model.json
+      - MODEL_METADATA_PATH=/models/model_metadata.json
+      - PROCESSED_OUTPUT_DIR=/models/processed
+      - FRAUD_THRESHOLD=0.65
+      - DATASET_DIR=/datasets
+    volumes:
+      # Bind models to host so produced artifacts are visible at
+      # ./intelligence-service/models/processed on the host filesystem.
+      - ./intelligence-service/models:/models
+      - ./transactions_data.csv:/datasets/transactions_data.csv:ro
+      - ./cards_data.csv:/datasets/cards_data.csv:ro
+      - ./users_data.csv:/datasets/users_data.csv:ro
+      - ./train_fraud_labels.json:/datasets/train_fraud_labels.json:ro
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - sentrypay-net
+
+  client-portal:
+    build:
+      context: ./client-portal
+      dockerfile: Dockerfile
+    container_name: sentrypay-portal
+    restart: unless-stopped
+    environment:
+      - VITE_GATEWAY_URL=http://localhost:4000
+      - VITE_SOCKET_URL=http://localhost:4000
+    ports:
+      - "5173:5173"
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+    networks:
+      - sentrypay-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentrypay-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-sentrypay}
+      - POSTGRES_USER=${POSTGRES_USER:-sentrypay}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentrypay} -d ${POSTGRES_DB:-sentrypay}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - sentrypay-net
+
+  mongo:
+    image: mongo:7
+    container_name: sentrypay-mongo
+    restart: unless-stopped
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-sentrypay}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASS:?Set MONGO_ROOT_PASS in .env}
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh -u $${MONGO_INITDB_ROOT_USERNAME} -p $${MONGO_INITDB_ROOT_PASSWORD} --authenticationDatabase admin --eval \"db.adminCommand('ping')\" --quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - sentrypay-net
+
+networks:
+  sentrypay-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongo_data:

@@ -1,0 +1,53 @@
+# ===========================
+# SentryPay-Nexus .gitignore
+# ===========================
+
+# --- Kaggle Datasets (too large for Git, download separately) ---
+transactions_data.csv
+train_fraud_labels.json
+cards_data.csv
+users_data.csv
+
+# --- Node.js ---
+node_modules/
+dist/
+*.tsbuildinfo
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# --- ML Model Artifacts (re-trainable) ---
+intelligence-service/models/xgboost_fraud_model.json
+intelligence-service/models/model_metadata.json
+intelligence-service/models/processed/
+
+# --- Environment files with real secrets ---
+.env
+.env.local
+.env.production
+
+# --- OS / IDE ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Temp / Debug files ---
+.tmp_*
+*.tmp
+
+# --- Docker ---
+docker-compose.override.yml
+
+# --- Logs ---
+*.log
+npm-debug.log*
+
+# --- Misc ---
+mcc_codes.json

@@ -1,0 +1,13 @@
+{
+  "name": "sentrypay-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "run": "node run_e2e.js"
+  },
+  "dependencies": {
+    "axios": "^1.5.0",
+    "socket.io-client": "^4.7.0",
+    "ws": "^8.13.0"
+  }
+}
